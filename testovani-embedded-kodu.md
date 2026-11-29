@@ -53,6 +53,9 @@ Proto projekt používá:
 - simulaci `adafruit_ticks`  
 - simulaci `picoed`  
 - simulaci `busio.I2C`  
+- simulaci času (`time.sleep`, `time.monotonic`)  
+
+Falešné moduly jsou ve složce `pc/_fake`, testy ve složce `pc/tests`. Na desku se složka `pc/` nenahrává.
 
 Díky tomu může celý projekt běžet na PC **bez jediného kusu hardware**.
 
@@ -61,12 +64,14 @@ Díky tomu může celý projekt běžet na PC **bez jediného kusu hardware**.
 # 🧪 Jak fungují testy v tomhle projektu
 
 ## 1) Testy se spouští na PC
+V terminálu VS Code (`Ctrl+~`):
 ```
-python run_test.py
-python run_coverage.py
+.\cpy test              # všechny testy ze složky pc/tests
+.\cpy test test_wheel   # jen soubory, které odpovídají vzoru
 ```
+Na Linuxu a macOS: `./cpy.sh test`. Testy jde spustit i tlačítkem **✓ Testy code.py** v panelu (blok *Na PC bez desky*).
 
-## 2) `run_test.py` nejdřív vytvoří fake moduly
+## 2) `cpy test` nejdřív vytvoří fake moduly
 
 To je klíčové:
 
@@ -74,7 +79,8 @@ To je klíčové:
 - `code.py` importuje `picoed`, `busio`, `adafruit_ticks`
 - tyto moduly **musí existovat dřív**, než se importuje kód
 
-Proto `run_test.py` dělá:
+Proto `cpy test` (funkce `pc_hardware` v `.vscode/deska.py`) nejdřív načte
+falešné moduly ze složky `pc/_fake` a zaregistruje je pod skutečnými jmény:
 ```
 sys.modules["picoed"] = fake_picoed
 sys.modules["adafruit_ticks"] = fake_ticks
@@ -171,14 +177,18 @@ Správně:
 
 ## 2) Simuluj čas pomocí adafruit_ticks
 
-V testech:
+Čas v testu sám neplyne. Posouvá ho jen test:
 ```
 ticks.set_ticks_ms(0)
 ticks.advance_ticks(100)
 ```
 To je deterministické a rychlé.
 
-To znamená „timeout vypršel“.
+Když test posune čas za hranici timeoutu, znamená to „timeout vypršel“.
+
+Stejně funguje `time.sleep(5)`: nečeká, jen posune čas o 5 s. Podle stejného
+času jde i `time.monotonic()`, takže smyčka „čekej 1 s“ proběhne okamžitě
+a vždy stejně. Před každým testem začíná čas znovu na 0.
 
 ## 3) Simuluj hardware přes Fake objekty
 
@@ -206,15 +216,22 @@ self.assertIn((0x62, b"\x02\x0A"), hw.write_history)
 
 # 📈 Coverage
 
-Coverage se spouští:
-
-`python run_coverage.py`
-
+Coverage (pokrytí kódu) říká, kolik řádků programu testy opravdu spustily.
+Spouští se stejně jako testy, jen s volbou `--coverage`:
+```
+.\cpy test --coverage   # testy + tabulka pokrytí v terminálu
+.\cpy test --html       # navíc stránka htmlcov/index.html s obarveným kódem,
+                        # sama se otevře v prohlížeči
+```
+Na Linuxu a macOS: `./cpy.sh test --coverage`. Knihovnu `coverage` instaluje
+`setup.bat` / `setup.sh`. Měří se to, co jde na desku: `code.py`, moduly
+v kořeni projektu a knihovny z `lib/` a `lib_cpy/` – ne testy a falešný hardware v `pc/`.
 
 Výstup ukazuje:
 
 - kolik procent kódu je pokryto  
-- které řádky nejsou pokryté  
+- které řádky nejsou pokryté (sloupec `Missing`; na stránce `--html` červeně)  
+- soubory, které žádný test ani nenačetl – mají 0 %  
 
 V embedded projektech je běžné:
 
@@ -222,8 +239,8 @@ V embedded projektech je běžné:
 - kritická logika 100 %  
 - chybové větve a fallbacky se netestují  
 
-Tady máme: `83 %`
-Což je **vynikající**.
+Tady máme: `88 %` (robot JoyCar, 132 testů, knihovny i hlavní program `code.py`)
+– což je **vynikající**.
 
 ---
 
